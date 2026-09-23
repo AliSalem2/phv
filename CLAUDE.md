@@ -33,6 +33,7 @@ src/run.py                           CLI
 src/providers/gvo.py                 fertig, P1-P6 erhoben (23.09.2026)
 src/providers/ammerlaender.py        fertig, P1-P6 erhoben (23.09.2026)
 src/providers/haftpflichtkasse.py    fertig, P1-P6 erhoben (23.09.2026)
+src/sweep.py                         Sensitivitaetsmessung HK, ein Feld je Messung
 output/ergebnisse.csv                Register, nur anhängen, nie überschreiben
 output/<lauf>/<profil>/<anbieter>/   Screenshots, Dokumente, eingaben.json, schritte.json
 ```
@@ -53,7 +54,7 @@ sind die Grundlage des Konzepts. Sie sind verifiziert, nicht vermutet.
 | Schadenfrei 3 Jahre | **−10 %** | nicht gefragt (5 Jahre gefragt: keine Wirkung, ab 3 Schaeden Ablehnung) | **keine Wirkung** |
 | Vorversicherung 5 Jahre | keine Wirkung; "ja" blockiert den Ablauf | **+10 % wenn nein** | nicht gefragt |
 | Papierlos-Nachlass | nicht angeboten | nicht angeboten | **−10 %** |
-| SEPA | nicht gefragt | nicht gefragt | keine Wirkung |
+| SEPA | nicht gefragt | nicht gefragt | **−10 % wenn ja** (vorbelegt: ja) |
 | Alter | **−12 %, Kategorie "Aktiv 55+"** | vor dem Preis nicht gefragt | **−42 % ab 60** |
 | PLZ | **+6 % München ggü. Berlin** | vor dem Preis nicht gefragt | nicht gefragt |
 | Zahlweise | Dropdown | bis **+6 %** | Dropdown |
@@ -67,8 +68,11 @@ allein nach Feldbezeichnung wäre textlich korrekt und ökonomisch falsch.
 - **GVO:** Bei Geburtsdatum 1927 erscheint eine vierte Haushaltskategorie
   "Aktiv 55+", vorausgewählt. Premium Plus fällt von 66,00 € auf 58,00 €.
   Bei Geburtsdatum 1976 existiert die Kategorie nicht.
-- **Haftpflichtkasse:** Ab Alter 65 bleibt bei "Wen möchten Sie versichern?"
-  nur noch "Familie" übrig. Single und Paar verschwinden.
+- **Haftpflichtkasse:** Ab Alter **60** bleibt bei "Wen möchten Sie
+  versichern?" nur noch "Familie" übrig. Single und Paar verschwinden, die
+  Frage nach der Selbstbeteiligung ebenfalls. KORRIGIERT (Sweep
+  20260923_2047): vorher stand hier 65 bzw. 67; gemessen bei 59 noch alle
+  drei Kategorien, bei 60 nur noch Familie.
 
 → Optionen müssen **je Profil** neu gelesen werden, nicht einmal je Anbieter.
 
@@ -252,12 +256,12 @@ kein Shadow DOM. **Laeuft nur mit sichtbarem Browser.**
   Profil "schadenfrei: ja" bedeutet im Formular "Vorschaeden: nein".
 - `angebot.papierlos` ist auf **"ja" vorbelegt**. Der Standardzustand der
   Seite enthaelt also bereits 10 % Rabatt.
-- Ab Alter 67 sind die anderen Haushaltsoptionen **ausgeblendet, nicht
+- Ab Alter 60 (nicht 67) sind die anderen Haushaltsoptionen **ausgeblendet, nicht
   entfernt**. Immer auf Sichtbarkeit pruefen, sonst wird ein unsichtbares
   Element geklickt.
 - Einwilligungsbanner ist Usercentrics im Shadow DOM
   (`uc-deny-all-button`), nicht Cookiebot wie bei GVO.
-- NEU (23.09.2026): Ab 67 fragt die Familienvariante **keine
+- NEU (23.09.2026): Ab 60 (nicht 67) fragt die Familienvariante **keine
   Selbstbeteiligung** ab. Im DOM steht trotzdem ein ausgeblendeter SB-Block
   (`sbLehrer-*`) mit denselben Beschriftungen. `waehle()` klickt deshalb nur
   sichtbare Labels; fehlt die Frage, steht "nicht gefragt" in der Zeile.
@@ -268,6 +272,26 @@ kein Shadow DOM. **Laeuft nur mit sichtbarem Browser.**
   Lauf 20260923_1319: Einfach Besser papierlos 43,20 netto / 51,41 brutto,
   exakt der Wert der manuellen Erhebung (Alter 65).
 - Papierlos-Nachlass ist ein Dropdown in der Ergebnistabelle.
+- GEMESSEN (Sweep 20260923_2047, `src/sweep.py`): jedes Feld einzeln gegen
+  eine Basis, Alter 25/30/45/55/59/60/65/70, jede dort angebotene
+  Haushaltskategorie, 87 Aufrufe, alle Zeilen bestehen den USt-Quercheck.
+  - Es gibt **zwei Altersbaender**, 25-59 und ab 60. Innerhalb eines Bandes
+    sind alle Preise identisch. Seniorentarif, "nur Familie" und "keine
+    Selbstbeteiligung" setzen **gemeinsam bei 60** ein. 61-64 und 66-69
+    wurden nicht gemessen.
+  - Einfach Besser, Basis ohne Nachlaesse: Single 71,40 €, Paar 84,49 €,
+    Familie 98,77 €, ab 60 Familie 57,12 €.
+  - **SEPA "ja": −10 %** in jedem Alter und Haushalt. KORRIGIERT: vorher
+    stand hier und in der Hebeltabelle "keine Wirkung". SEPA ist wie
+    Papierlos auf "ja" vorbelegt; der Standardzustand der Seite enthaelt
+    also **zwei** Nachlaesse von je 10 %. Ob sie sich addieren, ist nicht
+    gemessen (Sweep aendert immer nur ein Feld). Der Adapter setzt SEPA auf
+    "nein", die Werte P1-P6 bleiben damit gueltig.
+  - Papierlos "ja": −10 %. Kombinationsnachlass "ja" (Hausrat angekreuzt):
+    −5 %. Vorschaeden "ja": 0 % in allen 18 Kombinationen.
+  - Selbstbeteiligung 125 €: **58,31 € fuer Single, Paar und Familie
+    gleich**. Die SB-Variante kennt offenbar keinen Haushaltsunterschied;
+    die Ersparnis reicht deshalb von −18 % (Single) bis −41 % (Familie).
 - Dokumente inklusive "Alle Dokumente (ZIP)" direkt auf der Ergebnisseite.
 
 ---
@@ -307,7 +331,7 @@ kein Shadow DOM. **Laeuft nur mit sichtbarem Browser.**
 
 ## Offene Methodikfragen (nicht im Code entscheiden)
 
-Diese drei Punkte sind Redaktionsentscheidungen und werden im Dokument als
+Diese Punkte sind Redaktionsentscheidungen und werden im Dokument als
 offene Regeln ausgewiesen, nicht stillschweigend im Code festgelegt:
 
 1. Soll der Papierlos-Nachlass in den Testpreis einfließen? Er ist 10 % wert
@@ -330,6 +354,10 @@ offene Regeln ausgewiesen, nicht stillschweigend im Code festgelegt:
    und HK Einfach Besser ist dagegen die Stufe 50 Mio. (70,79 €).
    Umgesetzt ist derzeit `DECKUNG_ZIEL = "50 Mio."`; die verfuegbaren Stufen
    werden protokolliert und die Abweichung steht in jeder Zeile.
+5. **Soll der SEPA-Nachlass der Haftpflichtkasse in den Testpreis?** Er ist
+   10 % wert, auf der Seite vorbelegt und bisher nicht im Testpreis (Adapter
+   setzt "nein"). Gleiche Frage wie beim Papierlos-Nachlass; zusammen waeren
+   es bis zu 20 %, sofern sie sich addieren.
 
 ## Offene Ueberpruefung
 
